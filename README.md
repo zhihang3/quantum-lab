@@ -1,4 +1,4 @@
-﻿# 量子实验室 · 布洛赫球与量子线路
+# 量子实验室 · 布洛赫球与量子线路
 
 交互式量子计算教学演示：
 
@@ -16,7 +16,16 @@
 3. 仓库 **Settings → Pages → Source** 选择 Deploy from a branch，分支选 main，保存
 4. 稍等 1~2 分钟，访问 https://<用户名>.github.io/<仓库名>/
 
+## 在线体验
+
+https://zhihang3.github.io/quantum-lab/
+
+## 文件说明
+
+- `index.html`：整合版主入口（量子入门 · 布洛赫球 · 量子线路，纯单文件零依赖）
+- `_test.js`：核心物理与界面集成测试
+- `bloch.html` / `circuit.html`：早期拆分版本（保留作参考）
+
 ## 开发
 
-- 核心物理与界面测试：
-ode _test.js（76 项，全部通过）
+- 核心物理与界面测试：`node _test.js`
