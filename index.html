@@ -639,6 +639,107 @@ canvas.plot { display: block; width: 100%; border-radius: var(--r-s); background
   .bitslot .b0, .bitslot .b1, .bitslot.q, .coin .face, .coin .back, .measbox.mystery,
   .measbox.result .r0, .measbox.result .r1, .gatebox, .entq, .entlink { animation: none !important; }
 }
+
+/* ============================================================
+   v2 交互升级与视觉精修
+   ============================================================ */
+.topbar { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+button:focus-visible, input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+
+.stage-top {
+  position: absolute; top: 14px; left: 16px; right: 16px;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  pointer-events: none; z-index: 2;
+}
+.stage-pill {
+  pointer-events: auto;
+  font-family: Consolas, ui-monospace, monospace; font-size: 11.5px;
+  color: #b7d5ff; padding: 4px 11px; border-radius: 20px;
+  background: rgba(9,13,21,.78); border: 1px solid rgba(77,159,255,.32);
+  backdrop-filter: blur(6px);
+}
+.stage-pill.mixed {
+  color: #d4bfff; border-color: rgba(167,139,250,.4);
+  background: rgba(20,14,34,.82);
+}
+.viewbar {
+  pointer-events: auto; display: flex; gap: 4px; padding: 3px;
+  border-radius: 9px; background: rgba(9,13,21,.78);
+  border: 1px solid rgba(255,255,255,.08); backdrop-filter: blur(6px);
+}
+.viewbar button {
+  appearance: none; border: 0; cursor: pointer;
+  font-family: Consolas, ui-monospace, monospace; font-size: 11.5px;
+  color: var(--text-2); background: transparent;
+  padding: 4px 9px; border-radius: 6px;
+  transition: color .14s, background .14s;
+}
+.viewbar button:hover { color: var(--text); background: rgba(77,159,255,.16); }
+
+.card-hd {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-bottom: 12px;
+}
+.card-hd > h2 {
+  font-size: 11px; font-weight: 600; color: var(--text-3);
+  margin: 0; text-transform: uppercase; letter-spacing: 1.3px;
+  display: flex; align-items: center; gap: 7px;
+}
+.card-hd > h2::before {
+  content: ''; width: 3px; height: 11px; border-radius: 2px;
+  background: linear-gradient(180deg, var(--accent), var(--accent-d));
+}
+
+.intro-actions {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  flex-wrap: wrap; margin: 12px 0 8px;
+}
+.intro-actions button {
+  appearance: none; cursor: pointer; font-family: inherit; font-size: 12.5px;
+  color: var(--text-2); background: var(--panel-3);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 13px;
+  transition: color .15s, border-color .15s, background .15s, transform .1s;
+}
+.intro-actions button:hover { color: var(--text); border-color: #3b537c; }
+.intro-actions button:active { transform: scale(.97); }
+.intro-actions button.hot {
+  color: #e6f2ff; border-color: #2f5b99;
+  background: linear-gradient(180deg, #25487c, #1a335a);
+}
+.intro-actions button.on {
+  color: #d6e6ff; border-color: var(--accent);
+  background: linear-gradient(180deg, #243b61, #192944);
+  box-shadow: 0 0 0 1px rgba(77,159,255,.28);
+}
+.intro-stat {
+  text-align: center; font-family: Consolas, ui-monospace, monospace;
+  font-size: 12px; color: #9ed0ff; margin-bottom: 10px;
+}
+.measbox.result.interactive { color: var(--amber); border-color: #5c4622; }
+.measbox.result.interactive.pop { animation: measPop .28s cubic-bezier(.16,1,.3,1); }
+@keyframes measPop {
+  0%   { transform: scale(.86); box-shadow: 0 0 22px rgba(255,180,84,.55); }
+  100% { transform: scale(1);   box-shadow: none; }
+}
+
+.phase-legend {
+  display: flex; align-items: center; gap: 6px; margin-top: 7px;
+  font-family: Consolas, ui-monospace, monospace; font-size: 10.5px; color: var(--text-3);
+}
+.phase-bar {
+  flex: 1; height: 6px; border-radius: 99px;
+  background: linear-gradient(90deg, hsl(0,70%,55%), hsl(60,70%,55%), hsl(120,70%,55%), hsl(180,70%,55%));
+}
+.phase-bar.second {
+  background: linear-gradient(90deg, hsl(180,70%,55%), hsl(240,70%,55%), hsl(300,70%,55%), hsl(360,70%,55%));
+}
+
+.cell.active-col {
+  background: rgba(77,159,255,.085);
+  box-shadow: inset 0 0 0 1px rgba(77,159,255,.28);
+}
 </style>
 </head>
 <body>
@@ -709,8 +810,14 @@ canvas.plot { display: block; width: 100%; border-radius: var(--r-s); background
     <div class="demobox">
       <div class="measbox mystery">?</div>
       <span class="meas-arrow">— 测量 →</span>
-      <div class="measbox result"><span class="r0">0</span><span class="r1">1</span></div>
+      <div class="measbox result interactive" id="introMeasOut">?</div>
     </div>
+    <div class="intro-actions">
+      <button type="button" id="introMeasBtn" class="hot">测量一次</button>
+      <button type="button" id="introMeas100">连测 100 次</button>
+      <button type="button" id="introMeasClr" class="small">清零</button>
+    </div>
+    <div class="intro-stat" id="introMeasStat">点「测量一次」看叠加态如何随机坍缩到 0 或 1</div>
     <p>叠加态里藏着「多种可能性」。你一测量，它就<b>瞬间坍缩</b>成一个确定的值。落到哪个是<b>随机</b>的，但概率由叠加比例决定——比如 <code>50/50</code> 的叠加，测出 0 和 1 各一半概率。</p>
   </div>
 
@@ -718,10 +825,16 @@ canvas.plot { display: block; width: 100%; border-radius: var(--r-s); background
     <h2>④ 量子门：操作量子比特的旋钮</h2>
     <div class="demobox">
       <span class="qstate">|0⟩</span>
-      <span class="gatebox">H</span>
-      <span class="qstate">|0⟩ + |1⟩</span>
+      <span class="gatebox" id="introGateBox">H</span>
+      <span class="qstate" id="introGateOut">(|0⟩ + |1⟩) / √2</span>
     </div>
-    <p>量子门就是「操作量子比特的旋钮」。上面这个 <code>H</code>（哈达玛门）最经典：把确定的 <code>|0⟩</code> 转成 <b>50/50 的叠加态</b>。这就是「量子线路」里每一个小方块在做的事。</p>
+    <div class="intro-actions" id="introGateBar">
+      <button type="button" data-ig="H" class="on">H</button>
+      <button type="button" data-ig="X">X</button>
+      <button type="button" data-ig="Z">Z</button>
+      <button type="button" data-ig="S">S</button>
+    </div>
+    <p id="introGateDesc">把确定的 <code>|0⟩</code> 转成 <b>50/50 叠加态</b>，测出 0 和 1 各一半概率。</p>
   </div>
 
   <div class="card intro-card">
@@ -756,7 +869,16 @@ canvas.plot { display: block; width: 100%; border-radius: var(--r-s); background
   <div class="stage">
     <canvas id="ball" role="img" aria-label="布洛赫球三维视图，红色箭头表示当前量子态"></canvas>
     <div class="sr-only" id="ballsr" aria-live="polite"></div>
-    <div class="hint">拖动旋转视角 · 滚轮缩放</div>
+    <div class="stage-top">
+      <div class="stage-pill" id="ballpill">纯态 · |r|=1.000</div>
+      <div class="viewbar" id="viewbar" aria-label="快捷视角">
+        <button type="button" data-view="iso" title="默认三维视角">3D</button>
+        <button type="button" data-view="x" title="沿 X 轴观察">X</button>
+        <button type="button" data-view="y" title="沿 Y 轴观察">Y</button>
+        <button type="button" data-view="z" title="俯视 Z 轴">Z</button>
+      </div>
+    </div>
+    <div class="hint">拖动旋转视角 · 滚轮缩放 · 双击重置 · Space 演化</div>
   </div>
 
   <div class="side">
@@ -922,7 +1044,7 @@ canvas.plot { display: block; width: 100%; border-radius: var(--r-s); background
     </div>
 
     <div class="card">
-      <h2>计算记录</h2>
+      <div class="card-hd"><h2>计算记录</h2><button id="bclearlog" class="small">清空记录</button></div>
       <div class="log" id="blochlog"></div>
       <div class="note">倒序排列，最近的操作在最上面。每条都记了 r 矢量和波函数振幅的变化。</div>
     </div>
@@ -1048,6 +1170,7 @@ canvas.plot { display: block; width: 100%; border-radius: var(--r-s); background
         <button id="stepPrev">◀</button>
         <input type="range" id="stepRange" min="0" max="0" value="0">
         <button id="stepNext">▶</button>
+        <button id="stepPlay" class="small" style="width:auto;padding:5px 10px">▶ 演示</button>
         <span class="stepcount" id="stepcount">0 / 0</span>
       </div>
       <div class="stepinfo" id="stepinfo"></div>
@@ -1056,6 +1179,7 @@ canvas.plot { display: block; width: 100%; border-radius: var(--r-s); background
     <div class="card">
       <h2>概率分布</h2>
       <canvas id="probchart" class="plot" style="height:172px"></canvas>
+      <div class="phase-legend" aria-hidden="true"><span>−π</span><i class="phase-bar"></i><span>0</span><i class="phase-bar second"></i><span>+π</span></div>
       <div class="note">柱高 = 测量概率，<b>颜色 = 相位</b>（色轮一圈 = 2π）。</div>
     </div>
 
@@ -1535,6 +1659,24 @@ function draw() {
   ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(px, py); ctx.lineTo(ox, oy); ctx.stroke();
   ctx.setLineDash([]);
 
+  // ── 有效进动轴 Ω_eff = (Ω, 0, Δ)（拉比驱动存在时显示） ──
+  if (Math.hypot(Omega, Delta) > 0.05 && (running || Math.abs(Delta) > 0.05)) {
+    const oLen = Math.hypot(Omega, Delta);
+    const oxAxis = [Omega / oLen * 1.12, 0, Delta / oLen * 1.12];
+    const [ex, ey] = proj(oxAxis);
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = "rgba(255,180,84,0.48)";
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(ox, oy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "rgba(255,180,84,0.78)";
+    ctx.font = "600 11px Consolas, monospace";
+    ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("Ω_eff", ex * 1.06 - ox * 0.06, ey * 1.06 - oy * 0.06);
+    ctx.restore();
+  }
+
   // ── 态矢量 ──
   const col = pure ? "#f0557d"
             : L < 0.02 ? "#6b7688"
@@ -1677,6 +1819,11 @@ function updateUI() {
     $("ltheta").textContent = dth + "°"; $("lphi").textContent = dph + "°";
   }
 
+  const pill = $("ballpill");
+  if (pill) {
+    pill.textContent = `${pure ? "纯态" : "混态"} · |r|=${len.toFixed(3)}`;
+    pill.classList.toggle("mixed", !pure);
+  }
   if (!running) {
     const sr = $("ballsr");
     if (sr) sr.textContent = `布洛赫矢量 (${rx.toFixed(2)}, ${ry.toFixed(2)}, ${rz.toFixed(2)})，P(|0⟩) ${(p0 * 100).toFixed(1)}%，P(|1⟩) ${(p1 * 100).toFixed(1)}%`;
@@ -1712,6 +1859,15 @@ ball.addEventListener("wheel", e => {
   zoom = clamp(zoom * (e.deltaY > 0 ? 0.92 : 1.08), 0.55, 2.2);
   touch();
 }, { passive: false });
+const setView = (a, e, z = 1) => { az = a; el = e; zoom = z; touch(); };
+ball.addEventListener("dblclick", () => setView(-0.62, 0.38, 1));
+const VIEWS = { iso: [-0.62, 0.38], x: [0, 0], y: [-Math.PI / 2, 0], z: [0, 1.45] };
+$$("#viewbar button[data-view]").forEach(btn => {
+  btn.onclick = () => {
+    const v = VIEWS[btn.dataset.view];
+    if (v) setView(v[0], v[1], 1);
+  };
+});
 
 /* ---------- 控件 ---------- */
 function stopRun() { running = false; setRunButton(); }
@@ -1837,6 +1993,22 @@ $("breset").onclick = () => {
   $("mres").textContent = "";
   updateUI();
 };
+const bclearlog = $("bclearlog");
+if (bclearlog) {
+  bclearlog.onclick = () => {
+    logs.length = 0;
+    const el = $("blochlog");
+    if (el) el.innerHTML = `<div class="empty">记录已清空。继续点上面的门按钮试试。</div>`;
+  };
+}
+window.addEventListener("keydown", e => {
+  if (e.code !== "Space") return;
+  if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "BUTTON")) return;
+  if ($("panel-bloch").classList.contains("active")) {
+    e.preventDefault();
+    $("brun").onclick();
+  }
+});
 
 /* ---------- 主循环（默认停留在量子入门页，非测试环境下布洛赫球先不绘制） ---------- */
 let visible = !!globalThis.__TEST__;
@@ -2652,6 +2824,11 @@ function goStep(i) {
   stepIdx = Math.max(0, Math.min(steps.length - 1, i));
   $("stepRange").value = stepIdx;
   renderAll();
+  const activeCol = steps[stepIdx] ? steps[stepIdx].col : -1;
+  circuitEl.querySelectorAll(".cell.active-col").forEach(el => el.classList.remove("active-col"));
+  if (activeCol >= 0) {
+    circuitEl.querySelectorAll(`.cell[data-col="${activeCol}"]`).forEach(el => el.classList.add("active-col"));
+  }
 }
 
 /* ---------- 采样 ---------- */
@@ -2700,6 +2877,27 @@ $("bshot100").onclick = () => {
 $("stepRange").addEventListener("input", () => goStep(+$("stepRange").value));
 $("stepPrev").onclick = () => goStep(stepIdx - 1);
 $("stepNext").onclick = () => goStep(stepIdx + 1);
+let stepTimer = null;
+const stepPlayBtn = $("stepPlay");
+const stopStepPlay = () => {
+  if (stepTimer) { clearInterval(stepTimer); stepTimer = null; }
+  if (stepPlayBtn) { stepPlayBtn.textContent = "▶ 演示"; stepPlayBtn.classList.remove("hot"); }
+};
+if (stepPlayBtn) {
+  stepPlayBtn.onclick = () => {
+    if (stepTimer) { stopStepPlay(); return; }
+    if (steps.length <= 1) return;
+    if (stepIdx >= steps.length - 1) goStep(0);
+    stepPlayBtn.textContent = "⏸ 停止";
+    stepPlayBtn.classList.add("hot");
+    stepTimer = setInterval(() => {
+      if (!$("panel-circuit").classList.contains("active") || stepIdx >= steps.length - 1) {
+        stopStepPlay(); return;
+      }
+      goStep(stepIdx + 1);
+    }, 850);
+  };
+}
 window.addEventListener("keydown", e => {
   if (e.target.tagName === "INPUT" || e.target.closest(".tab")) return;
   if ($("panel-circuit").classList.contains("active")) {
@@ -2786,6 +2984,59 @@ return {
   });
 
   // 默认打开「量子入门」，无需主动 show 任何画布
+
+  // ── 量子入门页交互微实验 ──
+  const introMeasBtn = $("introMeasBtn");
+  if (introMeasBtn && introMeasBtn.addEventListener) {
+    let m0 = 0, m1 = 0;
+    const renderIntroMeas = last => {
+      const tot = m0 + m1;
+      const out = $("introMeasOut");
+      const stat = $("introMeasStat");
+      if (out && last !== null) {
+        out.textContent = String(last);
+        out.classList.remove("pop");
+        if (typeof out.offsetWidth === "number") void out.offsetWidth;
+        out.classList.add("pop");
+      }
+      if (stat) {
+        stat.textContent = tot
+          ? `已测 ${tot} 次：|0⟩ ${m0} 次（${(m0 / tot * 100).toFixed(1)}%）· |1⟩ ${m1} 次（${(m1 / tot * 100).toFixed(1)}%）`
+          : "点「测量一次」看叠加态如何随机坍缩到 0 或 1";
+      }
+    };
+    const sample = times => {
+      let last = 0;
+      for (let i = 0; i < times; i++) { last = Math.random() < 0.5 ? 0 : 1; if (last === 0) m0++; else m1++; }
+      renderIntroMeas(last);
+    };
+    introMeasBtn.onclick = () => sample(1);
+    const introMeas100 = $("introMeas100");
+    if (introMeas100) introMeas100.onclick = () => sample(100);
+    const introMeasClr = $("introMeasClr");
+    if (introMeasClr) introMeasClr.onclick = () => { m0 = 0; m1 = 0; const out = $("introMeasOut"); if (out) out.textContent = "?"; renderIntroMeas(null); };
+  }
+
+  const introGateBtns = $$("#introGateBar button[data-ig]");
+  if (introGateBtns.length) {
+    const MAP = {
+      H: { box: "H", out: "(|0⟩ + |1⟩) / √2", desc: "把确定的 <code>|0⟩</code> 转成 <b>50/50 叠加态</b>，测出 0 和 1 各一半概率。" },
+      X: { box: "X", out: "|1⟩", desc: "量子版「非门」：把 <code>|0⟩</code> <b>直接翻转</b>成 <code>|1⟩</code>。" },
+      Z: { box: "Z", out: "|0⟩（相位不变）", desc: "相位翻转门：只给 <code>|1⟩</code> 乘 −1，作用在 <code>|0⟩</code> 上完全不动。" },
+      S: { box: "S", out: "|0⟩（绕 z 轴 90°）", desc: "相位门：给 <code>|1⟩</code> 乘虚数 <code>i</code>，同样不改变测量概率，但会影响干涉。" }
+    };
+    introGateBtns.forEach(btn => {
+      btn.onclick = () => {
+        const info = MAP[btn.dataset.ig];
+        if (!info) return;
+        introGateBtns.forEach(b => b.classList.toggle("on", b === btn));
+        const gb = $("introGateBox"), go = $("introGateOut"), gd = $("introGateDesc");
+        if (gb) gb.textContent = info.box;
+        if (go) go.textContent = info.out;
+        if (gd) gd.innerHTML = info.desc;
+      };
+    });
+  }
 
   // 测试钩子：假 DOM 里点不动标签，这里直接暴露「按名字切面板」的入口
   if (globalThis.__TEST__) globalThis.__TAB__ = activate;
