@@ -1360,13 +1360,27 @@ function line3(pts, style, w) {
   ctx.stroke();
 }
 function sphereLine(pts, rgb, w, base) {
-  ctx.lineWidth = w;
+  const BUCKETS = 6;
+  const groups = Array.from({ length: BUCKETS }, () => []);
   for (let i = 0; i < pts.length - 1; i++) {
     const a = proj(pts[i]), b = proj(pts[i + 1]);
     const d = (a[2] + b[2]) / 2;
-    const k = 0.45 + 0.55 * (1 - (d + 1) / 2);
+    const t = clamp(1 - (d + 1) / 2, 0, 1);
+    const bi = Math.min(BUCKETS - 1, Math.floor(t * BUCKETS));
+    groups[bi].push(a[0], a[1], b[0], b[1]);
+  }
+  ctx.lineWidth = w;
+  for (let bi = 0; bi < BUCKETS; bi++) {
+    const segs = groups[bi];
+    if (!segs.length) continue;
+    const k = 0.45 + 0.55 * ((bi + 0.5) / BUCKETS);
     ctx.strokeStyle = `rgba(${rgb},${(base * k).toFixed(3)})`;
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < segs.length; i += 4) {
+      ctx.moveTo(segs[i], segs[i + 1]);
+      ctx.lineTo(segs[i + 2], segs[i + 3]);
+    }
+    ctx.stroke();
   }
 }
 function circlePts(n, fn) {
@@ -1488,15 +1502,26 @@ function draw() {
   label([1.28, 0, 0], "x", "#5f6b7f", "500 12px Consolas, monospace");
   label([0, 1.28, 0], "y", "#5f6b7f", "500 12px Consolas, monospace");
 
-  // ── 演化轨迹 ──
+  // ── 演化轨迹（分桶合批绘制，减少逐段 stroke 开销） ──
   if (trail.length > 1) {
-    for (let i = 0; i < trail.length - 1; i++) {
-      const a = proj(trail[i].map(x => x * 1.002));
-      const b = proj(trail[i + 1].map(x => x * 1.002));
-      const f = i / trail.length;
+    const BUCKETS = 6;
+    const nSeg = trail.length - 1;
+    for (let bi = 0; bi < BUCKETS; bi++) {
+      const start = Math.floor(bi * nSeg / BUCKETS);
+      const end = Math.floor((bi + 1) * nSeg / BUCKETS);
+      if (start >= end) continue;
+      const f = (bi + 0.5) / BUCKETS;
       ctx.strokeStyle = `rgba(255,180,84,${(0.08 + 0.52 * f).toFixed(3)})`;
       ctx.lineWidth = 1.2 + 0.9 * f;
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.beginPath();
+      for (let i = start; i < end; i++) {
+        const t0 = trail[i], t1 = trail[i + 1];
+        const a = proj([t0[0] * 1.002, t0[1] * 1.002, t0[2] * 1.002]);
+        const b = proj([t1[0] * 1.002, t1[1] * 1.002, t1[2] * 1.002]);
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+      }
+      ctx.stroke();
     }
   }
 
@@ -1529,8 +1554,11 @@ const chart = $("p1chart"), cctx = chart.getContext("2d");
 function resizeChart() {
   const rect = chart.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-  chart.width = Math.max(1, Math.round(rect.width * dpr));
-  chart.height = Math.max(1, Math.round(rect.height * dpr));
+  const w = Math.max(1, Math.round(rect.width * dpr));
+  const h = Math.max(1, Math.round(rect.height * dpr));
+  if (chart.width === w && chart.height === h && chart._w === rect.width && chart._h === rect.height) return;
+  chart.width = w;
+  chart.height = h;
   cctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   chart._w = rect.width; chart._h = rect.height;
 }
@@ -1647,6 +1675,11 @@ function updateUI() {
     const dth = Math.round(th * 180 / Math.PI), dph = Math.round(ph * 180 / Math.PI);
     $("stheta").value = dth; $("sphi").value = dph;
     $("ltheta").textContent = dth + "°"; $("lphi").textContent = dph + "°";
+  }
+
+  if (!running) {
+    const sr = $("ballsr");
+    if (sr) sr.textContent = `布洛赫矢量 (${rx.toFixed(2)}, ${ry.toFixed(2)}, ${rz.toFixed(2)})，P(|0⟩) ${(p0 * 100).toFixed(1)}%，P(|1⟩) ${(p1 * 100).toFixed(1)}%`;
   }
 }
 
@@ -1805,8 +1838,8 @@ $("breset").onclick = () => {
   updateUI();
 };
 
-/* ---------- 主循环 ---------- */
-let visible = true;
+/* ---------- 主循环（默认停留在量子入门页，非测试环境下布洛赫球先不绘制） ---------- */
+let visible = !!globalThis.__TEST__;
 let lastUI = -1;                     // 上次同步数字面板的时间，用于限频
 
 function frame(ts) {
@@ -2159,13 +2192,18 @@ circuitEl.addEventListener("contextmenu", e => {
   renderCircuit(); refresh();
 });
 
+let lastHoverCell = null;
 circuitEl.addEventListener("mousemove", e => {
-  circuitEl.querySelectorAll(".cell.hoverok").forEach(el => el.classList.remove("hoverok"));
-  const cell = e.target.closest(".cell");
-  if (!cell || !pendingCtrl) return;
-  if (+cell.dataset.col === pendingCtrl.col && +cell.dataset.q !== pendingCtrl.q) {
-    cell.classList.add("hoverok");
+  if (!pendingCtrl) {
+    if (lastHoverCell) { lastHoverCell.classList.remove("hoverok"); lastHoverCell = null; }
+    return;
   }
+  const cell = e.target.closest(".cell");
+  const ok = cell && +cell.dataset.col === pendingCtrl.col && +cell.dataset.q !== pendingCtrl.q ? cell : null;
+  if (ok === lastHoverCell) return;
+  if (lastHoverCell) lastHoverCell.classList.remove("hoverok");
+  if (ok) ok.classList.add("hoverok");
+  lastHoverCell = ok;
 });
 
 const toolBtns = $$("#tools button");   // 工具栏按钮固定不变，查一次就够
@@ -2250,8 +2288,11 @@ let lastPsi = null;   // 最近一次画过的态，供尺寸变化时重画
 function resizeProb() {
   const rect = probCanvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
-  probCanvas.width = Math.max(1, Math.round(rect.width * dpr));
-  probCanvas.height = Math.max(1, Math.round(rect.height * dpr));
+  const w = Math.max(1, Math.round(rect.width * dpr));
+  const h = Math.max(1, Math.round(rect.height * dpr));
+  if (probCanvas.width === w && probCanvas.height === h && probCanvas._w === rect.width && probCanvas._h === rect.height) return;
+  probCanvas.width = w;
+  probCanvas.height = h;
   pctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   probCanvas._w = rect.width; probCanvas._h = rect.height;
 }
@@ -2614,17 +2655,21 @@ function goStep(i) {
 }
 
 /* ---------- 采样 ---------- */
-function sampleOnce() {
-  const psi = curPsi();
+function buildCDF(psi) {
+  const cdf = new Array(psi.length);
   let tot = 0;
-  for (const a of psi) tot += cabs2(a);
+  for (let i = 0; i < psi.length; i++) { tot += cabs2(psi[i]); cdf[i] = tot; }
+  return { cdf, tot };
+}
+function sampleFromCDF(cdf, tot) {
   if (tot < 1e-12) return 0;
-  let x = Math.random() * tot, acc = 0;
-  for (let i = 0; i < psi.length; i++) {
-    acc += cabs2(psi[i]);
-    if (x <= acc) return i;
-  }
-  return psi.length - 1;
+  const x = Math.random() * tot;
+  for (let i = 0; i < cdf.length; i++) if (x <= cdf[i]) return i;
+  return cdf.length - 1;
+}
+function sampleOnce() {
+  const { cdf, tot } = buildCDF(curPsi());
+  return sampleFromCDF(cdf, tot);
 }
 const fmtIdx = i => "|" + i.toString(2).padStart(N, "0") + "⟩";
 
@@ -2633,9 +2678,10 @@ $("bshot1").onclick = () => {
 };
 $("bshot100").onclick = () => {
   const psi = curPsi();
+  const { cdf, tot } = buildCDF(psi);
   const counts = new Map(), M = 1000;
   for (let k = 0; k < M; k++) {
-    const i = sampleOnce();
+    const i = sampleFromCDF(cdf, tot);
     counts.set(i, (counts.get(i) || 0) + 1);
   }
   const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
