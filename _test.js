@@ -281,6 +281,17 @@ const run = (n, ops, theta) => {
   check('T² = S', approx(a[0].re, b[0].re, 1e-12) && approx(a[0].im, b[0].im, 1e-12));
   let d = K.applySingle(K.applySingle(K.basisState(0, 1), 0, K.U.S, 1), 0, K.U.Sdg, 1);
   check('S·S† = I', approx(d[0].re, 1, 1e-12) && approx(d[0].im, 0, 1e-12));
+  let td = K.applySingle(K.applySingle(K.basisState(1, 1), 0, K.U.T, 1), 0, K.U.Tdg, 1);
+  check('T·T† = I（作用在 |1⟩）',
+        K.U.Tdg.length === 2 && K.U.Tdg[1].length === 2 &&
+        approx(td[1].re, 1, 1e-12) && approx(td[1].im, 0, 1e-12), fmtP(td));
+  let t1 = K.applySingle(K.basisState(1, 1), 0, K.U.Tdg, 1);
+  check('T†|1⟩ = e^(−iπ/4)|1⟩',
+        approx(t1[1].re, Math.SQRT1_2, 1e-12) && approx(t1[1].im, -Math.SQRT1_2, 1e-12));
+  let rx90 = K.applySingle(K.basisState(0, 1), 0, K.gateMatrix('Rx', 90), 1);
+  K.setTheta(180);
+  check('gateMatrix(Rx, 90) 独立于全局 rotTheta',
+        approx(prob(rx90, 1), 0.5, 1e-12), fmtP(rx90));
 }
 
 group('量子线路 · 两比特门真值表');
@@ -352,6 +363,8 @@ group('量子线路 · 算法与不变量');
 {
   const { psi: dense } = run(2, [[0, 0, 'H'], [1, 0, 'CNOT', 1], [2, 0, 'Z'], [2, 1, 'X'], [4, 0, 'CNOT', 1], [5, 0, 'H']]);
   check('超密集编码（编码 11）确定性得到 |11⟩', approx(prob(dense, 3), 1, 1e-12), fmtP(dense));
+  const { psi: denseAlice } = run(2, [[0, 0, 'H'], [1, 0, 'CNOT', 1], [2, 0, 'X'], [3, 0, 'Z'], [4, 0, 'CNOT', 1], [5, 0, 'H']]);
+  check('超密集编码（Alice 仅操作 q0：X→Z）确定性得到 |11⟩', approx(prob(denseAlice, 3), 1, 1e-12), fmtP(denseAlice));
 
   const { psi: back } = run(2, [[0, 0, 'H'], [1, 0, 'CNOT', 1], [3, 0, 'CNOT', 1], [4, 0, 'H']]);
   check('Bell 态经 CNOT→H 逆变换解回 |00⟩', approx(prob(back, 0), 1, 1e-12), fmtP(back));
@@ -522,6 +535,29 @@ group('面板显隐 · ID 权重没压过 .panel');
         /\.panel\.active\s*\{[^}]*\bdisplay\s*:\s*flex/.test(html));
   check('入门面板确有 direction 声明（否则 flex 方向退化成 row）',
         /#panel-intro\s*\{[^}]*flex-direction\s*:\s*column/.test(html));
+}
+
+group('回归检查 · 修复过的 Bug');
+{
+  check('CNOT 控制位画圆点、目标位画 ⊕',
+        /twoGlyph\s*=\s*\([^)]*isCtrl\)/.test(src) &&
+        /isCtrl\s*\?\s*mk\("glyph dot"\)\s*:\s*mk\("glyph plus",\s*"⊕"\)/.test(src));
+  check('跨比特两比特门中间格加 vboth 连线',
+        /crossesCol\(col,\s*q\)/.test(src) && /classList\.add\("vboth"\)/.test(src));
+  check('basisTable 按复振幅差而非仅概率差判定变化',
+        /Math\.hypot\(r\.a\.re\s*-\s*r\.b\.re,\s*r\.a\.im\s*-\s*r\.b\.im\)\s*>\s*1e-6/.test(src));
+  check('混态计算记录使用 ρ 而非伪纯态 |ψ⟩',
+        /function\s+rhoStr\(/.test(src) && /const\s+isPure\s*=\s*lenBefore\s*>\s*0\.9995/.test(src));
+  check('θ/φ 滑块 input 事件不再置位 draggingSlider',
+        !/addEventListener\("input",\s*\(\)\s*=>\s*\{\s*draggingSlider\s*=\s*true/.test(src));
+  check('弛豫 T₁=2 按钮不悄悄打开 T_φ',
+        /\$\("bthermal"\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*setDeco\(2,\s*0\)/.test(src));
+  check('总态纯度不再误用 IPR (sum |ψ_i|^4)',
+        !/cabs2\(a\)\s*\*\*\s*2/.test(src));
+  check('超密集编码预设 Alice 只操作 q0',
+        /dense:\s*\{\s*n:\s*2,\s*ops:\s*\[\[0,\s*0,\s*'H'\],\s*\[1,\s*0,\s*'CNOT',\s*1\],\s*\[2,\s*0,\s*'X'\],\s*\[3,\s*0,\s*'Z'\],\s*\[4,\s*0,\s*'CNOT',\s*1\],\s*\[5,\s*0,\s*'H'\]\]\s*\}/.test(src));
+  check('README 中的 node _test.js 命令格式正确',
+        fs.readFileSync('README.md', 'utf8').includes('`node _test.js`'));
 }
 
 console.log(`\n${fail ? '\x1b[31m' : '\x1b[32m'}结果：${pass} 通过，${fail} 失败\x1b[0m\n`);

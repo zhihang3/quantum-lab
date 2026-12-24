@@ -1133,7 +1133,7 @@ const BASE = {
   S:    [[c(1), c(0)], [c(0), c(0, 1)]],
   T:    [[c(1), c(0)], [c(0), cexp(Math.PI / 4)]],
   Sdg:  [[c(1), c(0)], [c(0), c(0, -1)]],
-  Tdg:  [[c(1), c(0)], [c(0, cexp(-Math.PI / 4))]]
+  Tdg:  [[c(1), c(0)], [c(0), cexp(-Math.PI / 4)]]
 };
 
 /* ═══════════════════════════════════════════════════════════
@@ -1258,17 +1258,34 @@ function pushLog(cls, op, calc, why) {
   ).join("");
 }
 
+function rhoStr(v) {
+  const r00 = (1 + v[2]) / 2, r11 = (1 - v[2]) / 2, r01re = v[0] / 2, r01im = -v[1] / 2;
+  return `⎡ ${fmtN(r00)}   ${fmtC(r01re, r01im)} ⎤\n⎣ ${fmtC(r01re, -r01im)}   ${fmtN(r11)} ⎦`;
+}
+
 function logChange(cls, op, before, why, gateType) {
+  const lenBefore = Math.hypot(before[0], before[1], before[2]);
+  const lenAfter = Math.hypot(r[0], r[1], r[2]);
+  const isPure = lenBefore > 0.9995 && lenAfter > 0.9995;
   let calc = "";
-  if (gateType && B_GATE_M[gateType]) {
-    const ba = ampsFromR(before);
-    calc += expandGate(gateType, ba.a, ba.b);
+  if (isPure) {
+    if (gateType && B_GATE_M[gateType]) {
+      const ba = ampsFromR(before);
+      calc += expandGate(gateType, ba.a, ba.b);
+    }
+    calc +=
+      `<span class="from">r　</span><span class="from">${rStr(before)}</span> → ` +
+      `<span class="to">${rStr(r)}</span><br>` +
+      `<span class="from">|ψ⟩　</span><span class="from">${ketStr(before)}</span><br>` +
+      `<span class="from">　　　</span><span class="to">${ketStr(r)}</span>`;
+  } else {
+    calc +=
+      `<span class="from">r　</span><span class="from">${rStr(before)}</span> → ` +
+      `<span class="to">${rStr(r)}</span><br>` +
+      `<span class="from">|r|　</span><span class="from">${lenBefore.toFixed(3)}</span> → ` +
+      `<span class="to">${lenAfter.toFixed(3)}</span>（混态，按 ρ = (I + r·σ)/2 描述）` +
+      `<div class="mx">${rhoStr(before)}\n  ↓\n${rhoStr(r)}</div>`;
   }
-  calc +=
-    `<span class="from">r　</span><span class="from">${rStr(before)}</span> → ` +
-    `<span class="to">${rStr(r)}</span><br>` +
-    `<span class="from">|ψ⟩　</span><span class="from">${ketStr(before)}</span><br>` +
-    `<span class="from">　　　</span><span class="to">${ketStr(r)}</span>`;
   pushLog(cls, op, calc, why);
 }
 
@@ -1686,7 +1703,6 @@ function applyRot(axis, angle, name, why, gateType) {
   const el = $(id);
   el.addEventListener("pointerdown", () => { draggingSlider = true; });
   el.addEventListener("input", () => {
-    draggingSlider = true;
     stopRun();
     $("ltheta").textContent = $("stheta").value + "°";
     $("lphi").textContent = $("sphi").value + "°";
@@ -1740,9 +1756,9 @@ $("bdephase").onclick = () => {
     "箭头会一边绕圈一边缩进球心 —— 这就是相干性正在流失，而能量没有动。");
 };
 $("bthermal").onclick = () => {
-  setDeco(2, 8); trail = []; running = true; setRunButton();
+  setDeco(2, 0); trail = []; running = true; setRunButton();
   pushLog("mix", "打开能量弛豫　T₁ = 2 s",
-    `r_z 以 1/T₁ 的速率弛豫到 +1（平衡态 |0⟩）`,
+    `T_φ = ∞（纯能量弛豫，T₂ = 2T₁ = 4 s）；r_z 以 1/T₁ 的速率弛豫到 +1（平衡态 |0⟩）`,
     "箭头会朝着北极爬，横向上同时收缩。这就是量子比特“掉能量”。");
 };
 $("bclean").onclick = () => {
@@ -1854,9 +1870,9 @@ const Circuit = (function () {
 /* 门矩阵用共享定义，这里只改个本地名字，读起来更贴近线路语境 */
 const U = BASE;
 let rotTheta = 90;
-function gateMatrix(type) {
+function gateMatrix(type, angle) {
   if (type === 'Rx' || type === 'Ry' || type === 'Rz') {
-    const a = rotTheta * Math.PI / 180, h = a / 2;
+    const a = (angle !== undefined ? angle : rotTheta) * Math.PI / 180, h = a / 2;
     if (type === 'Rx') return [[c(Math.cos(h)), c(0, -Math.sin(h))], [c(0, -Math.sin(h)), c(Math.cos(h))]];
     if (type === 'Ry') return [[c(Math.cos(h)), c(-Math.sin(h))], [c(Math.sin(h)), c(Math.cos(h))]];
     return [[cexp(-h), c(0)], [c(0), cexp(h)]];
@@ -1947,6 +1963,9 @@ const OP_WHY = {
   T: '给 |1⟩ 乘 e^(iπ/4)（相位 +45°），是 S 门的平方根。',
   Sdg: 'S 的逆：给 |1⟩ 乘 −i。',
   Tdg: 'T 的逆：给 |1⟩ 乘 e^(−iπ/4)。',
+  Rx: '绕布洛赫球 x 轴旋转 θ 角。',
+  Ry: '绕布洛赫球 y 轴旋转 θ 角。',
+  Rz: '绕布洛赫球 z 轴旋转 θ 角（只改变相对相位，不影响测量概率）。',
   CNOT: '控制位是 |1⟩ 时翻转目标位，否则不动。它能把乘积态变成纠缠态。',
   CZ: '两个比特都为 |1⟩ 时乘 −1。和 CNOT 类似，只是不翻转目标位。',
   SWAP: '把两个比特的状态整体对调。',
@@ -1983,7 +2002,7 @@ function evalCircuit() {
         const res = measureQubit(psi, q, N);
         psi = res.psi;
         meas.push({ q, bit: res.bit });
-      } else psi = applySingle(psi, q, gateMatrix(g.type), N);
+      } else psi = applySingle(psi, q, gateMatrix(g.type, g.angle), N);
     }
     for (let q = 0; q < N; q++) {
       const g = gates[col][q];
@@ -2033,10 +2052,13 @@ function renderCircuit() {
     return d;
   };
   /* 同一个两比特门在控制位画圆点、在目标位画 ⊕，这里统一生成 */
-  const twoGlyph = type =>
+  const twoGlyph = (type, isCtrl) =>
     type === 'SWAP' ? mk("glyph g2", "×")
-    : type === 'CNOT' ? mk("glyph plus", "⊕")
+    : type === 'CNOT' ? (isCtrl ? mk("glyph dot") : mk("glyph plus", "⊕"))
     : mk("glyph dot");
+  const gateText = type => type === 'Sdg' ? 'S†' : type === 'Tdg' ? 'T†' : type;
+  const crossesCol = (col, q) => gates[col].some(x =>
+    x && !x.ref && TWO.has(x.type) && q > Math.min(x.ctrl, x.targ) && q < Math.max(x.ctrl, x.targ));
 
   for (let q = 0; q < N; q++) {
     const lab = mk("qlabel");
@@ -2050,18 +2072,22 @@ function renderCircuit() {
       cell.className = "cell";
       cell.dataset.q = q; cell.dataset.col = col;
       cell.appendChild(mk("vline"));
+      if (crossesCol(col, q)) cell.classList.add("vboth");
 
       const g = gates[col][q];
       if (g) {
-        if (g.ref) {                                  // 两比特门的从属单元格
+        if (g.ref) {                                  // 两比特门的从属单元格（目标位）
           const owner = gates[col][g.owner];
           cell.classList.add(g.owner < q ? "vup" : "vdown");
-          cell.appendChild(twoGlyph(owner ? owner.type : ''));
-        } else if (TWO.has(g.type)) {                 // 两比特门的主单元格
+          cell.appendChild(twoGlyph(owner ? owner.type : '', false));
+        } else if (TWO.has(g.type)) {                 // 两比特门的主单元格（控制位）
           cell.classList.add(q === Math.min(g.ctrl, g.targ) ? "vdown" : "vup");
-          cell.appendChild(twoGlyph(g.type));
+          cell.appendChild(twoGlyph(g.type, true));
         } else {
-          cell.appendChild(mk("glyph" + (g.type === 'M' ? " meas" : ""), g.type));
+          if (g.type === 'Rx' || g.type === 'Ry' || g.type === 'Rz') {
+            cell.title = `${g.type}(${g.angle !== undefined ? g.angle : rotTheta}°)`;
+          }
+          cell.appendChild(mk("glyph" + (g.type === 'M' ? " meas" : ""), gateText(g.type)));
         }
       }
       frag.appendChild(cell);
@@ -2117,6 +2143,7 @@ circuitEl.addEventListener("click", e => {
     }
   } else {
     if (gates[col][q]) eraseAt(col, q);
+    else if (tool === 'Rx' || tool === 'Ry' || tool === 'Rz') gates[col][q] = { type: tool, angle: rotTheta };
     else gates[col][q] = { type: tool };
     pendingCtrl = null;
   }
@@ -2164,7 +2191,6 @@ toolBtns.forEach(btn => {
 $("sthetac").addEventListener("input", () => {
   rotTheta = +$("sthetac").value;
   $("lthetac").textContent = rotTheta + "°";
-  refreshSoon(false);   // 停在当前步骤，方便对比角度变化
 });
 
 /* ---------- 比特数 / 预设 ---------- */
@@ -2187,7 +2213,7 @@ const PRESETS = {
   bell:  { n: 2, ops: [[0, 0, 'H'], [1, 0, 'CNOT', 1]] },
   ghz3:  { n: 3, ops: [[0, 0, 'H'], [1, 0, 'CNOT', 1], [2, 1, 'CNOT', 2]] },
   ghz4:  { n: 4, ops: [[0, 0, 'H'], [1, 0, 'CNOT', 1], [2, 1, 'CNOT', 2], [3, 2, 'CNOT', 3]] },
-  dense: { n: 2, ops: [[0, 0, 'H'], [1, 0, 'CNOT', 1], [2, 0, 'Z'], [2, 1, 'X'], [4, 0, 'CNOT', 1], [5, 0, 'H']] }
+  dense: { n: 2, ops: [[0, 0, 'H'], [1, 0, 'CNOT', 1], [2, 0, 'X'], [3, 0, 'Z'], [4, 0, 'CNOT', 1], [5, 0, 'H']] }
 };
 $$("#qubitchoice button[data-preset]").forEach(btn => {
   btn.onclick = () => loadPreset(btn.dataset.preset);
@@ -2249,9 +2275,11 @@ function drawProb(psi) {
   if (w < 2) return;
 
   const dim = psi.length;
-  const padL = 34, padB = 24, padT = 16, plotH = h - padB - padT;
-  const base = padT + plotH;
+  const padL = 34, padT = 16;
   const slot = (w - padL - 8) / dim;
+  const angled = dim > 8 && slot < 36;
+  const padB = angled ? 38 : 24, plotH = h - padB - padT;
+  const base = padT + plotH;
   const barW = Math.min(slot * 0.70, 44);
   const showValues = dim <= 8;
 
@@ -2312,9 +2340,19 @@ function drawProb(psi) {
     }
 
     pctx.fillStyle = p > 1e-9 ? "#93a0b5" : "#49536a";
-    pctx.font = "10px Consolas, monospace";
-    pctx.textAlign = "center"; pctx.textBaseline = "top";
-    pctx.fillText("|" + i.toString(2).padStart(N, "0") + "⟩", x + barW / 2, base + 7);
+    pctx.font = angled ? "9px Consolas, monospace" : "10px Consolas, monospace";
+    const lbl = "|" + i.toString(2).padStart(N, "0") + "⟩";
+    if (angled) {
+      pctx.save();
+      pctx.translate(x + barW / 2, base + 6);
+      pctx.rotate(-Math.PI / 4);
+      pctx.textAlign = "right"; pctx.textBaseline = "middle";
+      pctx.fillText(lbl, 0, 0);
+      pctx.restore();
+    } else {
+      pctx.textAlign = "center"; pctx.textBaseline = "top";
+      pctx.fillText(lbl, x + barW / 2, base + 7);
+    }
   }
 }
 
@@ -2443,7 +2481,7 @@ function basisTable(after, before) {
               `<span class="v">${fmtAmp(r.a)}</span><span></span><span></span></div>`;
       continue;
     }
-    const changed = Math.abs(r.pa - r.pb) > 1e-6;
+    const changed = Math.hypot(r.a.re - r.b.re, r.a.im - r.b.im) > 1e-6;
     const bTxt = r.pb < 1e-6 ? "—" : fmtAmp(r.b);
     const aTxt = r.pa < 1e-6 ? "0" : fmtAmp(r.a);
     html += `<div class="${changed ? "chg" : ""}">` +
@@ -2469,8 +2507,11 @@ function opLabel(o) {
     return `SWAP　q${o.ctrl} ↔ q${o.targ}`;
   }
   if (o.type === 'M') return `测量 q${o.q}`;
-  if (o.type === 'Rx' || o.type === 'Ry' || o.type === 'Rz') return `${o.type}(${rotTheta}°)　@ q${o.q}`;
-  return `${o.type}　@ q${o.q}`;
+  if (o.type === 'Rx' || o.type === 'Ry' || o.type === 'Rz') {
+    const ang = o.angle !== undefined ? o.angle : rotTheta;
+    return `${o.type}(${ang}°)　@ q${o.q}`;
+  }
+  return `${o.type === 'Sdg' ? 'S†' : o.type === 'Tdg' ? 'T†' : o.type}　@ q${o.q}`;
 }
 
 function renderStepInfo() {
@@ -2503,11 +2544,15 @@ function renderStepInfo() {
             `　—　这是随机的一次实现，重新求值会得到不同结果</div>`;
   }
 
-  // 单比特门：把矩阵亮出来
-  const single = st.ops.find(o => OP_MATRIX[o.type]);
-  if (single) {
-    html += `<div class="sub">${single.type} 门的矩阵</div>` +
-            `<div class="matrix">${OP_MATRIX[single.type]}</div>`;
+  // 单比特门：把该列所有不同的单比特门矩阵亮出来
+  const seen = new Set();
+  for (const o of st.ops) {
+    if (OP_MATRIX[o.type] && !seen.has(o.type)) {
+      seen.add(o.type);
+      const name = o.type === 'Sdg' ? 'S†' : o.type === 'Tdg' ? 'T†' : o.type;
+      html += `<div class="sub">${name} 门的矩阵</div>` +
+              `<div class="matrix">${OP_MATRIX[o.type]}</div>`;
+    }
   }
 
   html += `<div class="sub">态的变化（只列非零分量）</div>` + basisTable(st.psi, st.before);
@@ -2534,10 +2579,11 @@ function renderAll() {
             `<div class="entbar"><i style="width:${(S * 100).toFixed(1)}%"></i></div>`;
   }
   const tot = psi.reduce((s, a) => s + cabs2(a), 0);
-  const pur = psi.reduce((s, a) => s + cabs2(a) ** 2, 0);
-  const isPure = Math.abs(pur / (tot * tot) - 1) < 1e-9;
+  const isNorm = Math.abs(tot - 1) < 1e-6;
+  const pur = tot > 1e-12 ? 1 : 0;
   html += `<div class="kv" style="margin-top:4px"><span>总态纯度</span>` +
-          `<span>${(pur / (tot * tot)).toFixed(6)} ${isPure ? "· 纯态" : "· 混态"}</span></div>`;
+          `<span>${pur.toFixed(6)} · ${isNorm ? "纯态" : "未归一"}</span></div>` +
+          `<div class="kv"><span>归一化 ‖ψ‖²</span><span>${tot.toFixed(6)}</span></div>`;
   $("entropy").innerHTML = html;
 
   renderStepInfo();
@@ -2559,15 +2605,6 @@ function refresh(jumpEnd = true) {
   rng.max = Math.max(0, steps.length - 1);
   rng.value = stepIdx;
   renderAll();
-}
-
-/* 拖滑块时每帧只重算一次：一次拖动会连发几十个 input 事件，
-   直接重算等于把整条线路求值几十遍 */
-let refreshQueued = false;
-function refreshSoon(jumpEnd = true) {
-  if (refreshQueued) return;
-  refreshQueued = true;
-  requestAnimationFrame(() => { refreshQueued = false; refresh(jumpEnd); });
 }
 
 function goStep(i) {
